@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Street Racing 3D</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101820;color:#fff;font-family:system-ui,Arial,sans-serif}canvas{display:block}
+#hud{position:fixed;inset:0;pointer-events:none;padding:14px;display:flex;flex-direction:column;justify-content:space-between}
+.top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}.logo,.stats{background:#07111dcc;border:1px solid #ffffff25;border-radius:12px;padding:10px 14px;backdrop-filter:blur(8px)}.logo{font-weight:900;letter-spacing:.1em}.logo span{color:#69eaff}.stats{display:flex;gap:16px}.stats small{display:block;color:#9eb2c7;font-size:10px}.stats b{font-size:19px}
+.bottom{display:flex;justify-content:space-between;align-items:flex-end;gap:12px}.tip{font-size:12px;color:#d0dbe6;background:#07111dcc;padding:10px 12px;border-radius:10px;line-height:1.5}
+.controls{display:flex;gap:8px;pointer-events:auto;align-items:flex-end}.cluster{display:flex;gap:8px}.control{width:58px;height:58px;border-radius:15px;border:1px solid #ffffff55;background:#0b1929d9;color:#fff;font-weight:800;font-size:22px;touch-action:none;user-select:none}.gas{height:72px;background:#09616dd9}.brake{height:64px;background:#7d2836d9;font-size:12px}.nitro{height:64px;background:#145b9cdd;font-size:12px;border-color:#73caff}
+#start{position:fixed;inset:0;display:grid;place-items:center;background:linear-gradient(140deg,#07111eee,#142536ee);padding:18px}.card{width:min(520px,100%);padding:24px;border:1px solid #ffffff2b;border-radius:20px;background:#101b2af2;box-shadow:0 20px 70px #0008}.card h1{margin:8px 0;font-size:clamp(28px,5vw,44px);line-height:1.02}.card p{color:#b9c9d8;line-height:1.5}.btn{border:0;border-radius:10px;padding:13px 18px;background:#69eaff;color:#06131d;font-weight:800;font-size:15px;cursor:pointer}.note{font-size:12px;color:#8fa4b9}
+@media(max-width:600px){#hud{padding:9px}.logo{font-size:11px;padding:9px}.stats{gap:9px;padding:8px}.stats b{font-size:16px}.control{width:50px;height:50px}.gas{height:64px}.brake{height:58px}.nitro{height:58px}.tip{font-size:10px;max-width:36vw;padding:8px}}
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="hud">
+  <div class="top">
+    <div class="logo">STREET <span>RACING</span> / 01</div>
+    <div class="stats"><div><small>SPEED</small><b><span id="speed">000</span> <small style="display:inline">km/h</small></b></div><div><small>LAP</small><b id="lap">1 / 3</b></div><div><small>NITRO</small><b><span id="nitroPct">100</span>%</b></div></div>
+  </div>
+  <div class="bottom">
+    <div class="tip">PC: WASD / arrows · Space = brake · Shift = nitro<br>Mobile: hold the driving controls</div>
+    <div class="controls">
+      <div class="cluster"><button class="control" id="left">◀</button><button class="control" id="right">▶</button></div>
+      <button class="control brake" id="brake">BRAKE</button>
+      <button class="control gas" id="gas">▲</button>
+    </div>
+  </div>
+</div>
+<div id="start"><div class="card"><div class="logo">STREET <span>RACING</span> / 01</div><h1>Own the circuit.</h1><p>An arcade-racing prototype with nitro boost, a chase camera, and keyboard or touch controls. Race around the circuit and build speed.</p><button class="btn" id="startBtn">START RACE</button><p class="note">Prototype milestone: single-player with nitro. Online multiplayer and detailed environments are not included yet.</p></div></div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script>
+(() => {
+  const mount=document.querySelector('#game');
+  const scene=new THREE.Scene();
+  scene.background=new THREE.Color(0x9fc8e2);
+  scene.fog=new THREE.Fog(0x9fc8e2,150,360);
+  const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,600);
+  const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
+  renderer.setSize(innerWidth,innerHeight);
+  renderer.setPixelRatio(Math.min(devicePixelRatio,1.6));
+  renderer.shadowMap.enabled=true;
+  renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+  renderer.toneMapping=THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure=1.05;
+  mount.appendChild(renderer.domElement);
+
+  scene.add(new THREE.HemisphereLight(0xe4f3ff,0x506044,2.0));
+  const sun=new THREE.DirectionalLight(0xffefce,3);
+  sun.position.set(-55,90,30);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
+  sun.shadow.camera.left=-120;sun.shadow.camera.right=120;sun.shadow.camera.top=120;sun.shadow.camera.bottom=-120;scene.add(sun);
+
+  const mat=(color,roughness=.75,metalness=0)=>new THREE.MeshStandardMaterial({color,roughness,metalness});
+  function mesh(geo,material,x,y,z,parent=scene){const m=new THREE.Mesh(geo,material);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m;}
+  mesh(new THREE.PlaneGeometry(600,600),mat(0x58764f)).rotation.x=-Math.PI/2;
+
+  // Stadium-style oval circuit with a broad asphalt lane.
+  const rx=62,rz=43;
+  const road=mesh(new THREE.RingGeometry(0.82,1.18,128),mat(0x343b42,.94),0,.03,0);
+  road.rotation.x=-Math.PI/2;road.scale.set(rx,rz,1);
+  const infield=mesh(new THREE.CircleGeometry(1,128),mat(0x668b58),0,.02,0);
+  infield.rotation.x=-Math.PI/2;infield.scale.set(rx*.82,rz*.82,1);
+  const outerLine=mesh(new THREE.RingGeometry(1.175,1.195,128),mat(0xe8e9df),0,.08,0);
+  outerLine.rotation.x=-Math.PI/2;outerLine.scale.set(rx,rz,1);
+  const innerLine=mesh(new THREE.RingGeometry(.805,.825,128),mat(0xe8e9df),0,.08,0);
+  innerLine.rotation.x=-Math.PI/2;innerLine.scale.set(rx,rz,1);
+  // Dashed racing-line markers to make the circuit read more clearly at speed.
+  for(let i=0;i<96;i++){
+    const a=i/96*Math.PI*2;
+    const x=Math.cos(a)*rx,z=Math.sin(a)*rz;
+    const dash=mesh(new THREE.BoxGeometry(2.1,.035,.22),mat(0xd5dbe0,.8),x,.085,z);
+    dash.rotation.y=-a;
+  }
+  // Start line across the track.
+  for(let i=0;i<14;i++){
+    const tile=mesh(new THREE.BoxGeometry(1.35,.05,2.8),mat(i%2?0x111820:0xffffff),-10+i*1.55,.11,-rz);
+  }
+  // Simple trackside barriers and trees.
+  for(let i=0;i<128;i++){
+    const a=i/128*Math.PI*2,x=Math.cos(a)*rx*1.23,z=Math.sin(a)*rz*1.23;
+    const b=mesh(new THREE.BoxGeometry(2.5,.65,1.1),mat(i%2?0xe9edf0:0xd13d3d),x,.34,z);
+    b.rotation.y=-a;
+  }
+  for(let i=0;i<46;i++){
+    const a=i/46*Math.PI*2,r=92+(i%4)*5,x=Math.cos(a)*r,z=Math.sin(a)*r*.78;
+    mesh(new THREE.CylinderGeometry(.45,.65,3,7),mat(0x5b452f),x,1.5,z);
+    const crown=mesh(new THREE.SphereGeometry(2.7,9,8),mat(i%2?0x2d613b:0x3c7545),x,4,z);crown.scale.y=1.25;
+  }
+
+  // Sports car group.
+  const car=new THREE.Group();scene.add(car);
+  const paint=mat(0x12bdda,.24,.58),glass=mat(0x132b3b,.18,.6),rubber=mat(0x090d12,.96),metal=mat(0x9ba9b5,.25,.8);
+  mesh(new THREE.BoxGeometry(2.15,.62,4.25),paint,0,.78,0,car);
+  mesh(new THREE.BoxGeometry(1.55,.58,1.75),paint,0,1.25,-.25,car);
+  mesh(new THREE.BoxGeometry(1.38,.4,1.5),glass,0,1.3,-.25,car);
+  mesh(new THREE.BoxGeometry(2.18,.15,.32),mat(0x101820),0,.58,2.03,car);
+  for(const x of [-1.1,1.1])for(const z of [-1.35,1.35]){
+    const w=mesh(new THREE.CylinderGeometry(.42,.42,.25,18),rubber,x,.43,z,car);w.rotation.z=Math.PI/2;
+    const h=mesh(new THREE.CylinderGeometry(.2,.2,.27,14),metal,x,.43,z,car);h.rotation.z=Math.PI/2;
+  }
+  const lamp=mat(0xc8f5ff,.2,.2),tail=mat(0xff253e,.25,.1);
+  for(const x of [-.62,.62]){mesh(new THREE.BoxGeometry(.48,.16,.1),lamp,x,.83,2.16,car);mesh(new THREE.BoxGeometry(.48,.16,.1),tail,x,.83,-2.16,car);}
+  car.position.set(0,.12,-rz);car.rotation.y=Math.PI;
+
+  const state={x:0,z:-rz,heading:Math.PI,speed:0};
+  const input={left:false,right:false,gas:false,brake:false,nitro:false};
+  const keys={};
+  let running=false,lap=1,gate=false,lapStart=performance.now();
+  const speedEl=document.querySelector('#speed'),lapEl=document.querySelector('#lap'),nitroEl=document.querySelector('#nitroPct');
+  let nitro=100,nitroActive=false;
+  function hold(id,key){const el=document.getElementById(id);const down=e=>{e.preventDefault();input[key]=true};const up=e=>{e.preventDefault();input[key]=false};el.addEventListener('pointerdown',down);['pointerup','pointercancel','pointerleave'].forEach(n=>el.addEventListener(n,up));}
+  hold('left','left');hold('right','right');hold('gas','gas');hold('brake','brake');hold('nitro','nitro');
+  addEventListener('keydown',e=>{keys[e.code]=true;if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();});
+  addEventListener('keyup',e=>keys[e.code]=false);
+  document.getElementById('startBtn').onclick=()=>{running=true;document.getElementById('start').style.display='none';lapStart=performance.now();};
+  addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.6));});
+  const clock=new THREE.Clock();
+  function animate(){
+    requestAnimationFrame(animate);
+    const dt=Math.min(clock.getDelta(),.035);
+    if(running){
+      const gas=input.gas||keys.KeyW||keys.ArrowUp,brake=input.brake||keys.Space||keys.KeyS||keys.ArrowDown;
+      nitroActive=(input.nitro||keys.ShiftLeft||keys.ShiftRight)&&nitro>0&&gas;
+      if(nitroActive){nitro=Math.max(0,nitro-30*dt);state.speed+=44*dt;}else{nitro=Math.min(100,nitro+10*dt);}
+      nitroEl.textContent=String(Math.round(nitro));
+      const left=input.left||keys.KeyA||keys.ArrowLeft,right=input.right||keys.KeyD||keys.ArrowRight;
+      if(gas)state.speed+=24*dt;
+      if(brake)state.speed-=38*dt;
+      state.speed*=Math.pow(.986,dt*60);
+      state.speed=Math.max(-10,Math.min(nitroActive?78:55,state.speed));
+      const steer=(left?1:0)-(right?1:0);
+      if(Math.abs(state.speed)>.4)state.heading+=steer*dt*(1.5+Math.abs(state.speed)*.025)*Math.sign(state.speed);
+      state.x+=Math.sin(state.heading)*state.speed*dt;
+      state.z+=Math.cos(state.heading)*state.speed*dt;
+      const oval=Math.sqrt((state.x/rx)**2+(state.z/rz)**2);
+      if(oval<.82||oval>1.18)state.speed*=Math.pow(.92,dt*60);
+      car.position.set(state.x,.12,state.z);car.rotation.y=state.heading;
+      if(state.z<-rz+1&&Math.abs(state.x)<5&&state.speed>4&&!gate){lap++;gate=true;if(lap>3)lap=1;lapEl.textContent=lap+' / 3';}
+      if(state.z>-rz+10)gate=false;
+      speedEl.textContent=String(Math.round(Math.abs(state.speed)*3.6)).padStart(3,'0');
+    }
+    const target=new THREE.Vector3(state.x-Math.sin(state.heading)*10,5.5,state.z-Math.cos(state.heading)*10);
+    camera.position.lerp(target,.12);camera.lookAt(state.x,1.2,state.z);
+    renderer.render(scene,camera);
+  }
+  animate();
+})();
+</script>
+</body>
+</html>
